@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>晶体图形生成器 Crystal Facet Generator</title>
+  <style>
+    :root {
+      --bg: #007057;
+      --bg-deep: #00654f;
+      --canvas-bg: #007057;
+      --stage-a: rgba(0, 112, 87, 0.38);
+      --stage-b: rgba(0, 75, 62, 0.32);
+      --panel: rgba(0, 31, 42, 0.72);
+      --panel-line: rgba(255, 255, 255, 0.15);
+      --text: #f5fffb;
+      --muted: rgba(245, 255, 251, 0.66);
+      --cyan: #5edcf0;
+      --blue: #2f5bff;
+      --dark: #001f2a;
+      --focus: rgba(94, 220, 240, 0.42);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 16%, rgba(94, 220, 240, 0.10), transparent 28rem),
+        linear-gradient(135deg, var(--bg-deep) 0%, var(--bg) 48%, #005b49 100%);
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 18px;
+      padding: 22px;
+    }
+
+    header,
+    footer {
+      width: min(1480px, 100%);
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 56px);
+      line-height: 1;
+      letter-spacing: 0;
+      font-weight: 780;
+    }
+
+    .title-block p {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: clamp(13px, 1.4vw, 17px);
+    }
+
+    .badge {
+      min-width: 132px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 10px 14px;
+      text-align: center;
+      color: rgba(255, 255, 255, 0.88);
+      background: rgba(0, 31, 42, 0.28);
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+    }
+
+    main {
+      width: min(1480px, 100%);
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 620px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background:
+        linear-gradient(180deg, var(--stage-a), var(--stage-b)),
+        var(--canvas-bg);
+      overflow: hidden;
+    }
+
+    .stage.dragover {
+      border-color: rgba(94, 220, 240, 0.75);
+      box-shadow: inset 0 0 0 2px rgba(94, 220, 240, 0.26);
+    }
+
+    .drop-hint {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(460px, calc(100% - 36px));
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      background: rgba(0, 31, 42, 0.42);
+      color: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(12px);
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .drop-hint strong {
+      color: #ffffff;
+      font-weight: 720;
+    }
+
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 38%;
+      background: linear-gradient(180deg, transparent, rgba(0, 31, 42, 0.14));
+      pointer-events: none;
+    }
+
+    #crystalSvg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .panel {
+      border: 1px solid var(--panel-line);
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 70px rgba(0, 31, 42, 0.24);
+      padding: 18px;
+      overflow: auto;
+      max-height: calc(100vh - 156px);
+    }
+
+    .panel h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+      font-weight: 720;
+    }
+
+    .control {
+      padding: 14px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.11);
+    }
+
+    .control:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .control label,
+    .control-title {
+      display: block;
+      margin-bottom: 10px;
+      color: rgba(255, 255, 255, 0.82);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .segmented.four {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    button,
+    select {
+      font: inherit;
+    }
+
+    .segmented button,
+    .toggle button,
+    .action,
+    select {
+      min-height: 38px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.82);
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 180ms ease, background 180ms ease, color 180ms ease, transform 180ms ease;
+    }
+
+    .segmented button:hover,
+    .toggle button:hover,
+    .action:hover,
+    select:hover {
+      border-color: rgba(94, 220, 240, 0.46);
+      color: #ffffff;
+    }
+
+    .segmented button.active,
+    .toggle button.active {
+      border-color: rgba(94, 220, 240, 0.7);
+      background: linear-gradient(135deg, rgba(47, 91, 255, 0.66), rgba(94, 220, 240, 0.28));
+      box-shadow: 0 0 0 3px var(--focus);
+      color: #ffffff;
+    }
+
+    select {
+      width: 100%;
+      padding: 0 10px;
+      outline: none;
+      appearance: none;
+    }
+
+    .toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .range-row {
+      display: grid;
+      grid-template-columns: 1fr 48px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .range-value {
+      min-width: 48px;
+      color: rgba(255, 255, 255, 0.76);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .color-field {
+      min-width: 0;
+    }
+
+    .color-field span {
+      display: block;
+      margin-bottom: 6px;
+      color: rgba(255, 255, 255, 0.68);
+      font-size: 12px;
+      line-height: 1.2;
+    }
+
+    input[type="color"] {
+      width: 100%;
+      height: 36px;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.11);
+    }
+
+    .action {
+      width: 100%;
+      padding: 0 12px;
+      font-weight: 700;
+      background: rgba(94, 220, 240, 0.12);
+    }
+
+    .action.primary {
+      background: linear-gradient(135deg, #2f5bff, #5edcf0);
+      color: #ffffff;
+      border-color: transparent;
+    }
+
+    .action:active {
+      transform: translateY(1px);
+    }
+
+    footer {
+      color: rgba(255, 255, 255, 0.66);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .status {
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .facet {
+      vector-effect: non-scaling-stroke;
+      transition: opacity 220ms ease;
+    }
+
+    .edge {
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
+    }
+
+    .glint,
+    .refract,
+    .sweep {
+      pointer-events: none;
+    }
+
+    @media (max-width: 1040px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .stage {
+        min-height: 520px;
+      }
+
+      .panel {
+        max-height: none;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .app {
+        padding: 14px;
+      }
+
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .stage {
+        min-height: 420px;
+      }
+
+      .panel {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-block">
+        <h1>晶体图形生成器</h1>
+        <p>Crystal Facet Generator - 基于水晶切面结构的反射光动态系统</p>
+      </div>
+      <div class="badge">Live SVG Facets</div>
+    </header>
+
+    <main>
+      <section class="stage" aria-label="晶体动态画布">
+        <svg id="crystalSvg" viewBox="0 0 1600 900" role="img" aria-label="动态几何晶体主视觉">
+          <defs>
+            <filter id="softGlow" x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="5.2" result="blur" />
+              <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.46  0 0 0 0 0.96  0 0 0 0 1  0 0 0 0.88 0" result="glow" />
+              <feMerge>
+                <feMergeNode in="glow" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <pattern id="imagePattern" patternUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900">
+              <image id="patternImage" href="" x="0" y="0" width="1600" height="900" preserveAspectRatio="none"></image>
+            </pattern>
+            <clipPath id="crystalClip"></clipPath>
+          </defs>
+          <g id="crystalRoot" transform="translate(0 36)">
+            <g id="faces"></g>
+            <g id="sweeps" clip-path="url(#crystalClip)"></g>
+            <g id="edges"></g>
+            <g id="refractLines"></g>
+            <g id="glints"></g>
+          </g>
+        </svg>
+        <div class="drop-hint" id="dropHint"><strong>拖入图片</strong><span>把任意静态图片拖到这里，生成切面反光动态效果</span></div>
+        <input id="imageInput" type="file" accept="image/*" hidden />
+      </section>
+
+      <aside class="panel" aria-label="参数控制面板">
+        <h2>参数控制</h2>
+
+        <div class="control">
+          <span class="control-title">晶体复杂度</span>
+          <div class="segmented" data-control="complexity">
+            <button class="active" data-value="simple">简单</button>
+            <button data-value="medium">中等</button>
+            <button data-value="complex">复杂</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-title">动态速度</span>
+          <div class="segmented" data-control="speed">
+            <button data-value="slow">慢</button>
+            <button class="active" data-value="medium">中</button>
+            <button data-value="fast">快</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-title">反光范围</span>
+          <div class="segmented" data-control="sweepWidth">
+            <button data-value="narrow">窄</button>
+            <button class="active" data-value="medium">中</button>
+            <button data-value="wide">宽</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="themeSelect">色彩主题</label>
+          <select id="themeSelect">
+            <option value="campaign">活动主视觉色：蓝 / 青 / 白 / 深绿</option>
+            <option value="ice">冰晶冷光色</option>
+            <option value="deepsea">深海水晶色</option>
+            <option value="stage">高对比舞台色</option>
+          </select>
+        </div>
+
+        <div class="control">
+          <span class="control-title">晶体颜色</span>
+          <div class="color-grid">
+            <label class="color-field" for="colorBlue"><span>蓝色面</span><input id="colorBlue" data-color="blue" type="color" value="#2f5bff" /></label>
+            <label class="color-field" for="colorCyan"><span>青色面</span><input id="colorCyan" data-color="cyan" type="color" value="#5edcf0" /></label>
+            <label class="color-field" for="colorWhite"><span>高光面</span><input id="colorWhite" data-color="white" type="color" value="#ffffff" /></label>
+            <label class="color-field" for="colorDark"><span>暗部面</span><input id="colorDark" data-color="dark" type="color" value="#001f2a" /></label>
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-title">背景颜色</span>
+          <div class="color-grid">
+            <label class="color-field" for="colorBg"><span>图形背景</span><input id="colorBg" data-color="bg" type="color" value="#007057" /></label>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="facetContrast">切面明暗对比</label>
+          <div class="range-row">
+            <input id="facetContrast" data-range="facetContrast" type="range" min="0.6" max="2.8" step="0.05" value="1.75" />
+            <span class="range-value" data-value-for="facetContrast">1.75</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="facetBrightness">切面整体亮度</label>
+          <div class="range-row">
+            <input id="facetBrightness" data-range="facetBrightness" type="range" min="0.75" max="1.35" step="0.05" value="1" />
+            <span class="range-value" data-value-for="facetBrightness">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="reflectionPower">切面反光强度</label>
+          <div class="range-row">
+            <input id="reflectionPower" data-range="reflectionPower" type="range" min="0" max="3.2" step="0.05" value="1.75" />
+            <span class="range-value" data-value-for="reflectionPower">1.75</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="reflectionSpeed">切面反光速度</label>
+          <div class="range-row">
+            <input id="reflectionSpeed" data-range="reflectionSpeed" type="range" min="0.5" max="3.5" step="0.05" value="1.65" />
+            <span class="range-value" data-value-for="reflectionSpeed">1.65</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalScale">晶体大小</label>
+          <div class="range-row">
+            <input id="crystalScale" data-range="crystalScale" type="range" min="0.65" max="1.45" step="0.01" value="1" />
+            <span class="range-value" data-value-for="crystalScale">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-title">晶体造型</span>
+          <div class="segmented four" data-control="shapePreset">
+            <button class="active" data-value="original">原图</button>
+            <button data-value="sharp">尖锐</button>
+            <button data-value="wide">宽展</button>
+            <button data-value="solid">厚重</button>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalWidth">晶体宽度</label>
+          <div class="range-row">
+            <input id="crystalWidth" data-range="crystalWidth" type="range" min="0.72" max="1.36" step="0.01" value="1" />
+            <span class="range-value" data-value-for="crystalWidth">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalHeight">晶体高度</label>
+          <div class="range-row">
+            <input id="crystalHeight" data-range="crystalHeight" type="range" min="0.72" max="1.42" step="0.01" value="1" />
+            <span class="range-value" data-value-for="crystalHeight">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalSharpness">棱角尖锐度</label>
+          <div class="range-row">
+            <input id="crystalSharpness" data-range="crystalSharpness" type="range" min="0.55" max="1.8" step="0.05" value="1" />
+            <span class="range-value" data-value-for="crystalSharpness">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalVolume">体积厚重感</label>
+          <div class="range-row">
+            <input id="crystalVolume" data-range="crystalVolume" type="range" min="0.45" max="1.9" step="0.05" value="1" />
+            <span class="range-value" data-value-for="crystalVolume">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="fragmentSpread">碎晶分布</label>
+          <div class="range-row">
+            <input id="fragmentSpread" data-range="fragmentSpread" type="range" min="0.45" max="1.8" step="0.05" value="1" />
+            <span class="range-value" data-value-for="fragmentSpread">1.00</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="freeformAmount">自由变形</label>
+          <div class="range-row">
+            <input id="freeformAmount" data-range="freeformAmount" type="range" min="0" max="1.6" step="0.05" value="0" />
+            <span class="range-value" data-value-for="freeformAmount">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="facetScatter">切面错位</label>
+          <div class="range-row">
+            <input id="facetScatter" data-range="facetScatter" type="range" min="0" max="1.4" step="0.05" value="0" />
+            <span class="range-value" data-value-for="facetScatter">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="facetSplit">切面细分</label>
+          <div class="range-row">
+            <input id="facetSplit" data-range="facetSplit" type="range" min="0" max="1" step="0.05" value="0" />
+            <span class="range-value" data-value-for="facetSplit">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalBend">晶体弯曲</label>
+          <div class="range-row">
+            <input id="crystalBend" data-range="crystalBend" type="range" min="-1" max="1" step="0.05" value="0" />
+            <span class="range-value" data-value-for="crystalBend">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalX">晶体横向位置</label>
+          <div class="range-row">
+            <input id="crystalX" data-range="crystalX" type="range" min="-120" max="120" step="2" value="0" />
+            <span class="range-value" data-value-for="crystalX">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="crystalY">晶体纵向位置</label>
+          <div class="range-row">
+            <input id="crystalY" data-range="crystalY" type="range" min="-80" max="90" step="2" value="0" />
+            <span class="range-value" data-value-for="crystalY">0</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <label for="bgDepth">背景深度</label>
+          <div class="range-row">
+            <input id="bgDepth" data-range="bgDepth" type="range" min="0" max="1" step="0.05" value="0.35" />
+            <span class="range-value" data-value-for="bgDepth">0.35</span>
+          </div>
+        </div>
+
+        <div class="control">
+          <span class="control-title">切面反光</span>
+          <div class="toggle" data-control="showSweeps">
+            <button class="active" data-value="true">开</button>
+            <button data-value="false">关</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="action primary" id="randomizeBtn">随机生成</button>
+          <button class="action" id="randomShapeBtn">随机造型</button>
+          <button class="action" id="clearImageBtn">清除图片</button>
+          <button class="action" id="resetColorsBtn">恢复默认颜色</button>
+          <button class="action" id="pngBtn">导出 PNG 静帧</button>
+          <button class="action" id="svgBtn">导出 SVG</button>
+          <button class="action" id="webmBtn">导出 WebM 动画</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <span class="status" id="statusText">简单 / 中速 / 中等反光 / 活动主视觉色</span>
+      <span>光效依附于切面面积和结构节奏生成</span>
+    </footer>
+  </div>
+
+  <script>
+    const svg = document.getElementById("crystalSvg");
+    const svgDefs = svg.querySelector("defs");
+    const crystalRoot = document.getElementById("crystalRoot");
+    const facesLayer = document.getElementById("faces");
+    const edgesLayer = document.getElementById("edges");
+    const sweepsLayer = document.getElementById("sweeps");
+    const glintsLayer = document.getElementById("glints");
+    const refractLayer = document.getElementById("refractLines");
+    const clipPath = document.getElementById("crystalClip");
+    const statusText = document.getElementById("statusText");
+    const stageEl = document.querySelector(".stage");
+    const dropHint = document.getElementById("dropHint");
+    const imageInput = document.getElementById("imageInput");
+    const imagePattern = document.getElementById("imagePattern");
+    const patternImage = document.getElementById("patternImage");
+
+    const themes = {
+      campaign: {
+        bg: "#007057",
+        fills: ["#2F5BFF", "#5EDCF0", "#FFFFFF", "#001F2A"],
+        edge: "rgba(6, 44, 52, 0.38)",
+        glint: "#f7ffff"
+      },
+      ice: {
+        bg: "#035e68",
+        fills: ["#87f2ff", "#dffbff", "#ffffff", "#063a4b", "#3ea5ff"],
+        edge: "rgba(216, 255, 255, 0.22)",
+        glint: "#ffffff"
+      },
+      deepsea: {
+        bg: "#004e49",
+        fills: ["#123cff", "#28bfd4", "#e8ffff", "#001722", "#006a72"],
+        edge: "rgba(147, 239, 245, 0.18)",
+        glint: "#baf8ff"
+      },
+      stage: {
+        bg: "#006b53",
+        fills: ["#2450ff", "#5de6ff", "#ffffff", "#000f19", "#9df6ff"],
+        edge: "rgba(255, 255, 255, 0.18)",
+        glint: "#ffffff"
+      }
+    };
+
+    const colorSlots = {
+      blue: "#2F5BFF",
+      cyan: "#5EDCF0",
+      white: "#FFFFFF",
+      dark: "#001F2A",
+      bg: "#007057",
+      glint: "#f7ffff"
+    };
+
+    const state = {
+      complexity: "simple",
+      speed: "medium",
+      sweepWidth: "medium",
+      theme: "campaign",
+      colors: { ...colorSlots },
+      showEdges: false,
+      showGlints: false,
+      showSweeps: true,
+      facetContrast: 1.75,
+      facetBrightness: 1,
+      reflectionPower: 1.75,
+      reflectionSpeed: 1.65,
+      glintDensity: 0,
+      glintSize: 0,
+      refractionStrength: 0,
+      edgeStrength: 0,
+      crystalScale: 1,
+      shapePreset: "original",
+      crystalWidth: 1,
+      crystalHeight: 1,
+      crystalSharpness: 1,
+      crystalVolume: 1,
+      fragmentSpread: 1,
+      freeformAmount: 0,
+      facetScatter: 0,
+      facetSplit: 0,
+      crystalBend: 0,
+      crystalX: 0,
+      crystalY: 0,
+      bgDepth: 0.35,
+      imageMode: false,
+      imageDataUrl: "",
+      imageRect: { x: 80, y: 90, width: 1440, height: 720 },
+      seed: Math.floor(Math.random() * 1000000)
+    };
+
+    const speedMap = { slow: 0.82, medium: 1.28, fast: 2.05 };
+    const sweepWidthMap = { narrow: 86, medium: 138, wide: 220 };
+    const shapePresets = {
+      original: { width: 1, height: 1, sharpness: 1, volume: 1, fragment: 1, lift: 0 },
+      sharp: { width: 0.94, height: 1.16, sharpness: 1.42, volume: 0.9, fragment: 1.05, lift: -12 },
+      wide: { width: 1.18, height: 0.86, sharpness: 0.82, volume: 0.82, fragment: 1.18, lift: 18 },
+      solid: { width: 1.04, height: 1.04, sharpness: 0.72, volume: 1.55, fragment: 0.82, lift: 4 }
+    };
+    let facets = [];
+    let glints = [];
+    let refractions = [];
+    let sweeps = [];
+    let animationId = 0;
+
+    function mulberry32(seed) {
+      return function() {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function polygonArea(points) {
+      let sum = 0;
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        sum += a.x * b.y - b.x * a.y;
+      }
+      return Math.abs(sum) / 2;
+    }
+
+    function centroid(points) {
+      const total = points.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
+      return { x: total.x / points.length, y: total.y / points.length };
+    }
+
+    function colorType(hex) {
+      const h = hex.toLowerCase();
+      if (h === state.colors.white.toLowerCase()) return "white";
+      if (h === state.colors.cyan.toLowerCase()) return "cyan";
+      if (h === state.colors.dark.toLowerCase()) return "dark";
+      if (h === "#ffffff" || h === "#e8ffff" || h === "#dffbff") return "white";
+      if (h.includes("5e") || h.includes("87") || h.includes("28") || h.includes("9d")) return "cyan";
+      if (h.includes("001") || h.includes("000") || h.includes("063")) return "dark";
+      return "blue";
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace("#", "");
+      const value = parseInt(clean.length === 3 ? clean.split("").map(ch => ch + ch).join("") : clean, 16);
+      return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+    }
+
+    function rgbToHex({ r, g, b }) {
+      return "#" + [r, g, b].map(value => clamp(Math.round(value), 0, 255).toString(16).padStart(2, "0")).join("");
+    }
+
+    function mixColor(hex, target, amount) {
+      const a = hexToRgb(hex);
+      const b = hexToRgb(target);
+      return rgbToHex({
+        r: a.r + (b.r - a.r) * amount,
+        g: a.g + (b.g - a.g) * amount,
+        b: a.b + (b.b - a.b) * amount
+      });
+    }
+
+    function alphaColor(hex, alpha) {
+      const { r, g, b } = hexToRgb(hex);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function stableNoise(key, salt) {
+      let hash = state.seed + salt * 1013;
+      for (let i = 0; i < key.length; i++) {
+        hash = Math.imul(hash ^ key.charCodeAt(i), 2654435761);
+      }
+      hash ^= hash >>> 16;
+      return ((hash >>> 0) / 4294967295) * 2 - 1;
+    }
+
+    function shapePoint(point, key) {
+      const preset = shapePresets[state.shapePreset];
+      const center = { x: 800, y: 485 };
+      const width = state.crystalWidth * preset.width;
+      const height = state.crystalHeight * preset.height;
+      const sharpness = state.crystalSharpness * preset.sharpness;
+      const volume = state.crystalVolume * preset.volume;
+      const fragment = state.fragmentSpread * preset.fragment;
+      let x = center.x + (point.x - center.x) * width;
+      let y = center.y + (point.y - center.y) * height + preset.lift;
+
+      let dx = x - center.x;
+      let dy = y - center.y;
+      const bend = state.crystalBend;
+      const normalizedX = dx / 760;
+      y += bend * (normalizedX * normalizedX - 0.24) * 150;
+      x += bend * normalizedX * Math.abs(dy) * 0.12;
+      dx = x - center.x;
+      dy = y - center.y;
+
+      const distance = Math.hypot(dx, dy);
+      const outerWeight = clamp((distance - 250) / 560, 0, 1);
+      const tipWeight = ["A", "D", "L", "N", "O", "P", "ab", "ag", "ah"].includes(key) ? 1.35 : 0.72;
+      const sharpGain = 1 + (sharpness - 1) * 0.18 * outerWeight * tipWeight;
+      x = center.x + dx * sharpGain;
+      y = center.y + dy * sharpGain;
+
+      const rightBack = ["L", "M", "N", "O", "P", "Q", "R", "ae", "af", "ag", "ah", "ai"].includes(key) ? 1 : 0;
+      const lowerFace = point.y > 600 ? 1 : 0;
+      const upperFace = point.y < 260 ? 1 : 0;
+      const volumeDelta = volume - 1;
+      x += volumeDelta * (rightBack * 46 + lowerFace * -16 + upperFace * 10);
+      y += volumeDelta * (rightBack * 26 + lowerFace * 18 + upperFace * -12);
+
+      const jitter = state.freeformAmount;
+      const radial = 0.55 + outerWeight * 0.85;
+      x += stableNoise(key, 3) * 92 * jitter * radial;
+      y += stableNoise(key, 7) * 72 * jitter * radial;
+      x += stableNoise(key, 11) * 50 * state.facetScatter;
+      y += stableNoise(key, 17) * 42 * state.facetScatter;
+
+      if (["ae", "af", "ag", "ah", "ai"].includes(key)) {
+        const chipCenter = { x: 1440, y: 740 };
+        x = chipCenter.x + (x - chipCenter.x) * fragment;
+        y = chipCenter.y + (y - chipCenter.y) * fragment;
+        x += (fragment - 1) * 86;
+        y += (fragment - 1) * 18;
+      }
+
+      return { x, y };
+    }
+
+    function createFacetGradient(facet, index) {
+      const xs = facet.points.map(point => point.x);
+      const ys = facet.points.map(point => point.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const gradient = addSvgElement(svgDefs, "linearGradient", {
+        id: `facetGradient-${index}`,
+        class: "facet-gradient",
+        gradientUnits: "userSpaceOnUse",
+        x1: minX,
+        y1: minY,
+        x2: maxX,
+        y2: maxY
+      });
+      const contrast = state.facetContrast;
+      const brightAmount = facet.type === "dark" ? 0.16 * contrast : (facet.type === "white" ? 0.06 : 0.28) * contrast;
+      const shadeAmount = facet.type === "white" ? 0.10 * contrast : (facet.type === "dark" ? 0.38 : 0.26) * contrast;
+      const bright = facet.type === "dark" ? mixColor(facet.fill, "#5EDCF0", brightAmount) : mixColor(facet.fill, "#FFFFFF", brightAmount);
+      const base = facet.fill;
+      const shade = facet.type === "white" ? mixColor(facet.fill, "#5EDCF0", shadeAmount) : mixColor(facet.fill, "#001F2A", shadeAmount);
+      addSvgElement(gradient, "stop", { offset: "0%", "stop-color": shade });
+      addSvgElement(gradient, "stop", { offset: "44%", "stop-color": base });
+      addSvgElement(gradient, "stop", { offset: "100%", "stop-color": bright });
+      return `url(#facetGradient-${index})`;
+    }
+
+    function currentFacetPalette() {
+      return [
+        state.colors.blue,
+        state.colors.white,
+        state.colors.cyan,
+        state.colors.dark,
+        state.colors.blue,
+        state.colors.white,
+        state.colors.cyan,
+        state.colors.blue,
+        state.colors.dark,
+        state.colors.cyan,
+        state.colors.blue,
+        state.colors.white,
+        state.colors.dark,
+        state.colors.blue,
+        state.colors.cyan,
+        state.colors.white,
+        state.colors.dark,
+        state.colors.cyan,
+        state.colors.blue,
+        state.colors.cyan,
+        state.colors.blue,
+        state.colors.white,
+        state.colors.dark,
+        state.colors.blue,
+        state.colors.white,
+        state.colors.blue,
+        state.colors.dark,
+        state.colors.cyan,
+        state.colors.white,
+        state.colors.cyan,
+        state.colors.dark,
+        state.colors.blue,
+        state.colors.white,
+        state.colors.dark,
+        state.colors.cyan,
+        state.colors.white,
+        state.colors.dark
+      ];
+    }
+
+    function midpoint(a, b) {
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function variedFacetColor(fill, type, key) {
+      const noise = stableNoise(key, 29);
+      if (type === "white") return mixColor(fill, state.colors.cyan, Math.max(0, noise) * 0.12);
+      if (type === "dark") return mixColor(fill, state.colors.cyan, Math.max(0, noise) * 0.18);
+      if (noise > 0) return mixColor(fill, "#FFFFFF", noise * 0.18);
+      return mixColor(fill, state.colors.dark, Math.abs(noise) * 0.12);
+    }
+
+    function createSubFacet(parent, points, id, variantIndex) {
+      const area = polygonArea(points);
+      return {
+        id,
+        parentId: parent.id,
+        points,
+        center: centroid(points),
+        area,
+        fill: variedFacetColor(parent.fill, parent.type, `${id}-${variantIndex}`),
+        type: parent.type,
+        phase: parent.phase + variantIndex * 0.48,
+        delay: parent.delay + variantIndex * 0.18,
+        period: parent.period * (0.86 + (variantIndex % 4) * 0.06),
+        amplitude: parent.amplitude * clamp(area / Math.max(parent.area, 1) * 2.2, 0.72, 1.28),
+        sweepGain: 0,
+        element: null
+      };
+    }
+
+    function subdivideFacets(baseFacets) {
+      const split = state.facetSplit;
+      if (split <= 0.04) return baseFacets;
+
+      const result = [];
+      baseFacets.forEach(parent => {
+        const shouldSplit = split > 0.35 || parent.area > 14500 || stableNoise(parent.id, 41) < split * 1.35 - 0.45;
+        if (!shouldSplit || parent.points.length < 3) {
+          result.push(parent);
+          return;
+        }
+
+        const centerBase = centroid(parent.points);
+        const pullIndex = Math.abs(Math.floor(stableNoise(parent.id, 43) * 1000)) % parent.points.length;
+        const pullPoint = parent.points[pullIndex];
+        const center = {
+          x: centerBase.x + (pullPoint.x - centerBase.x) * split * 0.08,
+          y: centerBase.y + (pullPoint.y - centerBase.y) * split * 0.08
+        };
+
+        if (split < 0.68) {
+          parent.points.forEach((point, index) => {
+            const next = parent.points[(index + 1) % parent.points.length];
+            result.push(createSubFacet(parent, [point, next, center], `${parent.id}-s${index}`, index));
+          });
+          return;
+        }
+
+        parent.points.forEach((point, index) => {
+          const next = parent.points[(index + 1) % parent.points.length];
+          const mid = midpoint(point, next);
+          result.push(createSubFacet(parent, [point, mid, center], `${parent.id}-a${index}`, index * 2));
+          result.push(createSubFacet(parent, [mid, next, center], `${parent.id}-b${index}`, index * 2 + 1));
+        });
+      });
+      return result;
+    }
+
+    function layoutImage(naturalWidth, naturalHeight) {
+      const maxWidth = 1420;
+      const maxHeight = 700;
+      const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight);
+      const width = naturalWidth * scale;
+      const height = naturalHeight * scale;
+      return {
+        x: (1600 - width) / 2,
+        y: (900 - height) / 2,
+        width,
+        height
+      };
+    }
+
+    function configureImagePattern() {
+      const rect = state.imageRect;
+      imagePattern.setAttribute("x", rect.x);
+      imagePattern.setAttribute("y", rect.y);
+      imagePattern.setAttribute("width", rect.width);
+      imagePattern.setAttribute("height", rect.height);
+      patternImage.setAttribute("href", state.imageDataUrl);
+      patternImage.setAttribute("x", rect.x);
+      patternImage.setAttribute("y", rect.y);
+      patternImage.setAttribute("width", rect.width);
+      patternImage.setAttribute("height", rect.height);
+    }
+
+    function buildImageFacetData() {
+      configureImagePattern();
+      const rand = mulberry32(state.seed + 31337);
+      const rect = state.imageRect;
+      const baseCols = state.complexity === "simple" ? 8 : state.complexity === "medium" ? 12 : 18;
+      const cols = Math.round(baseCols + state.facetSplit * 12);
+      const rows = Math.max(4, Math.round(cols * rect.height / rect.width));
+      const points = [];
+
+      for (let row = 0; row <= rows; row++) {
+        const line = [];
+        for (let col = 0; col <= cols; col++) {
+          const isEdge = row === 0 || col === 0 || row === rows || col === cols;
+          const baseX = rect.x + rect.width * (col / cols);
+          const baseY = rect.y + rect.height * (row / rows);
+          const jitterX = isEdge ? 0 : (rand() - 0.5) * rect.width / cols * state.freeformAmount * 0.9;
+          const jitterY = isEdge ? 0 : (rand() - 0.5) * rect.height / rows * state.freeformAmount * 0.9;
+          line.push({ x: baseX + jitterX, y: baseY + jitterY });
+        }
+        points.push(line);
+      }
+
+      const result = [];
+      let index = 0;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const p00 = points[row][col];
+          const p10 = points[row][col + 1];
+          const p01 = points[row + 1][col];
+          const p11 = points[row + 1][col + 1];
+          const diagonal = stableNoise(`img-${row}-${col}`, 61) > 0;
+          const pieces = diagonal ? [[p00, p10, p11], [p00, p11, p01]] : [[p00, p10, p01], [p10, p11, p01]];
+          pieces.forEach(piece => {
+            const area = polygonArea(piece);
+            const center = centroid(piece);
+            const tone = stableNoise(`tone-${row}-${col}-${index}`, 67);
+            const type = tone > 0.45 ? "white" : tone > 0 ? "cyan" : tone < -0.55 ? "dark" : "blue";
+            result.push({
+              id: `image-facet-${index}`,
+              points: piece,
+              center,
+              area,
+              fill: "url(#imagePattern)",
+              type,
+              phase: rand() * Math.PI * 2,
+              delay: rand() * 3.2,
+              period: 1.8 + rand() * 2.4,
+              amplitude: (type === "white" ? 0.2 : type === "cyan" ? 0.16 : type === "blue" ? 0.12 : 0.08) * state.facetContrast,
+              sweepGain: 0,
+              element: null
+            });
+            index++;
+          });
+        }
+      }
+      return result;
+    }
+
+    function buildFacetData() {
+      const rand = mulberry32(state.seed);
+      const p = {
+        A: { x: 48, y: 736 }, B: { x: 98, y: 560 }, C: { x: 178, y: 450 }, D: { x: 300, y: 110 },
+        E: { x: 350, y: 300 }, F: { x: 416, y: 520 }, G: { x: 360, y: 710 }, H: { x: 210, y: 610 },
+        I: { x: 520, y: 260 }, J: { x: 690, y: 170 }, K: { x: 880, y: 215 }, L: { x: 1045, y: 170 },
+        M: { x: 1238, y: 270 }, N: { x: 1400, y: 225 }, O: { x: 1530, y: 365 }, P: { x: 1430, y: 615 },
+        Q: { x: 1240, y: 620 }, R: { x: 1100, y: 498 }, S: { x: 915, y: 450 }, T: { x: 718, y: 440 },
+        U: { x: 610, y: 565 }, V: { x: 790, y: 685 }, W: { x: 960, y: 636 }, X: { x: 850, y: 525 },
+        Y: { x: 1015, y: 570 }, Z: { x: 1068, y: 525 }, aa: { x: 145, y: 696 }, ab: { x: 188, y: 815 },
+        ac: { x: 335, y: 790 }, ad: { x: 270, y: 688 }, ae: { x: 1335, y: 725 }, af: { x: 1462, y: 665 },
+        ag: { x: 1548, y: 726 }, ah: { x: 1490, y: 790 }, ai: { x: 1370, y: 790 }
+      };
+      Object.keys(p).forEach(key => {
+        p[key] = shapePoint(p[key], key);
+      });
+
+      const raw = [
+        ["B","C","D","E"], ["B","C","H"], ["C","E","F","H"], ["D","I","F","E"], ["D","I","K","J"], ["I","J","T"],
+        ["J","K","S","T"], ["K","L","M"], ["K","M","S"], ["M","N","R"], ["N","O","P","Q","R"],
+        ["R","Q","P"], ["S","R","Z","Y"], ["S","Y","X","T"], ["T","X","U"], ["U","X","V"], ["X","W","V"],
+        ["U","V","G"], ["F","U","G"], ["H","F","G","ad"], ["A","B","H","aa"], ["A","aa","ab"], ["aa","H","ad"],
+        ["aa","ab","ad"], ["ad","G","ac","ab"], ["ab","ac","ad"], ["Y","Z","R"], ["ae","af","ag","ah","ai"], ["ae","ai","af"],
+        ["af","ag","ah"], ["ai","ah","af"], ["L","N","M"], ["E","I","T","F"], ["F","T","U"],
+        ["M","R","S"], ["N","P","R"], ["O","P","N"]
+      ];
+
+      const palette = currentFacetPalette();
+
+      return raw.map((keys, index) => {
+        const points = keys.map(key => p[key]);
+        const center = centroid(points);
+        const area = polygonArea(points);
+        const fill = palette[index % palette.length];
+        const type = colorType(fill);
+        const baseAmplitude = type === "white" ? 0.22 : type === "cyan" ? 0.18 : type === "blue" ? 0.13 : 0.07;
+        return {
+          id: `facet-${index}`,
+          points,
+          center,
+          area,
+          fill,
+          type,
+          phase: rand() * Math.PI * 2,
+          delay: rand() * 3.2,
+          period: 2.35 + rand() * 2.9,
+          amplitude: baseAmplitude * clamp(area / 24000, 0.58, 1.22),
+          sweepGain: 0,
+          element: null
+        };
+      });
+    }
+
+    function pointsToString(points) {
+      return points.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    }
+
+    function addSvgElement(parent, name, attrs) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+      Object.entries(attrs || {}).forEach(([key, value]) => el.setAttribute(key, value));
+      parent.appendChild(el);
+      return el;
+    }
+
+    function uniqueGeometryPoints() {
+      const map = new Map();
+      facets.forEach(facet => {
+        facet.points.forEach(point => {
+          const key = `${Math.round(point.x / 4) * 4},${Math.round(point.y / 4) * 4}`;
+          if (!map.has(key)) map.set(key, point);
+        });
+      });
+      return Array.from(map.values());
+    }
+
+    function buildGlintData() {
+      const rand = mulberry32(state.seed + 9091);
+      const anchors = [];
+      facets.forEach((facet, facetIndex) => {
+        const centerWeight = facet.type === "white" || facet.type === "cyan" ? 1 : 0.45;
+        if (rand() < centerWeight) anchors.push({ ...facet.center, kind: "center", facetIndex, weight: centerWeight });
+        facet.points.forEach((point, index) => {
+          if (rand() < 0.56) anchors.push({ ...point, kind: "vertex", facetIndex, weight: 1.45 });
+          const next = facet.points[(index + 1) % facet.points.length];
+          if (rand() < 0.48) anchors.push({ x: (point.x + next.x) / 2, y: (point.y + next.y) / 2, kind: "edge", facetIndex, weight: 1.18 });
+        });
+      });
+      const baseLimit = state.complexity === "simple" ? 28 : state.complexity === "medium" ? 42 : 58;
+      const limit = Math.round(baseLimit * state.glintDensity);
+      return anchors
+        .sort((a, b) => b.weight - a.weight + (rand() - 0.5) * 0.32)
+        .slice(0, limit)
+        .map((anchor, index) => ({
+          ...anchor,
+          id: `glint-${index}`,
+          start: rand() * 4,
+          period: 0.65 + rand() * 1.55,
+          size: ((anchor.kind === "vertex" ? 12 : anchor.kind === "edge" ? 10 : 8) + rand() * 7) * state.glintSize,
+          element: null
+        }));
+    }
+
+    function buildRefractionData() {
+      const rand = mulberry32(state.seed + 4703);
+      const points = uniqueGeometryPoints();
+      const lines = [];
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const candidates = points
+          .map((b, index) => ({ b, index, d: Math.hypot(a.x - b.x, a.y - b.y) }))
+          .filter(item => item.index !== i && item.d > 110 && item.d < 350)
+          .sort((left, right) => left.d - right.d);
+        if (candidates.length && rand() < 0.28) {
+          const picked = candidates[Math.floor(rand() * Math.min(5, candidates.length))];
+          lines.push({
+            a,
+            b: picked.b,
+            phase: rand() * Math.PI * 2,
+            period: 4 + rand() * 5,
+            element: null
+          });
+        }
+      }
+      return lines.slice(0, state.complexity === "complex" ? 18 : 10);
+    }
+
+    function applyTheme() {
+      const theme = themes[state.theme];
+      const pageDeep = mixColor(theme.bg, "#001F2A", 0.18);
+      const canvasDeep = mixColor(state.colors.bg, "#001F2A", state.bgDepth);
+      const stageA = alphaColor(state.colors.bg, 0.28 + state.bgDepth * 0.28);
+      const stageB = `rgba(0, 31, 42, ${0.12 + state.bgDepth * 0.28})`;
+      document.documentElement.style.setProperty("--bg", theme.bg);
+      document.documentElement.style.setProperty("--bg-deep", pageDeep);
+      document.documentElement.style.setProperty("--canvas-bg", canvasDeep);
+      document.documentElement.style.setProperty("--stage-a", stageA);
+      document.documentElement.style.setProperty("--stage-b", stageB);
+    }
+
+    function colorsFromTheme(themeName) {
+      const theme = themes[themeName];
+      return {
+        blue: theme.fills[0],
+        cyan: theme.fills[1],
+        white: theme.fills[2],
+        dark: theme.fills[3],
+        bg: theme.bg,
+        glint: theme.glint
+      };
+    }
+
+    function syncColorInputs() {
+      document.querySelectorAll("[data-color]").forEach(input => {
+        input.value = state.colors[input.dataset.color];
+      });
+    }
+
+    function setImageMode(file) {
+      if (!file || !file.type.startsWith("image/")) return;
+      const reader = new FileReader();
+      reader.onload = event => {
+        const image = new Image();
+        image.onload = () => {
+          state.imageMode = true;
+          state.imageDataUrl = event.target.result;
+          state.imageRect = layoutImage(image.naturalWidth || image.width, image.naturalHeight || image.height);
+          state.crystalScale = 1;
+          state.crystalX = 0;
+          state.crystalY = 0;
+          state.facetSplit = Math.max(state.facetSplit, 0.55);
+          syncShapeControls();
+          dropHint.innerHTML = "<strong>图片模式</strong><span>已生成动态切面；继续拖入可替换图片</span>";
+          renderCrystal();
+        };
+        image.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function bindImageDrop() {
+      stageEl.addEventListener("click", event => {
+        if (event.target.closest(".panel")) return;
+        imageInput.click();
+      });
+
+      imageInput.addEventListener("change", event => {
+        const file = event.target.files && event.target.files[0];
+        setImageMode(file);
+        imageInput.value = "";
+      });
+
+      ["dragenter", "dragover"].forEach(type => {
+        stageEl.addEventListener(type, event => {
+          event.preventDefault();
+          stageEl.classList.add("dragover");
+        });
+      });
+
+      ["dragleave", "drop"].forEach(type => {
+        stageEl.addEventListener(type, event => {
+          event.preventDefault();
+          if (type === "drop") {
+            const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+            setImageMode(file);
+          }
+          stageEl.classList.remove("dragover");
+        });
+      });
+    }
+
+    function applyCrystalTransform() {
+      crystalRoot.setAttribute(
+        "transform",
+        `translate(${state.crystalX} ${36 + state.crystalY}) translate(800 450) scale(${state.crystalScale}) translate(-800 -450)`
+      );
+    }
+
+    function updateRangeReadouts() {
+      document.querySelectorAll("[data-range]").forEach(input => {
+        const value = Number(input.value);
+        const output = document.querySelector(`[data-value-for="${input.dataset.range}"]`);
+        if (!output) return;
+        output.textContent = Number.isInteger(value) ? String(value) : value.toFixed(2);
+      });
+    }
+
+    function syncShapeControls() {
+      [
+        "crystalWidth",
+        "crystalHeight",
+        "crystalSharpness",
+        "crystalVolume",
+        "fragmentSpread",
+        "freeformAmount",
+        "facetScatter",
+        "facetSplit",
+        "crystalBend",
+        "crystalScale",
+        "crystalX",
+        "crystalY"
+      ].forEach(key => {
+        const input = document.querySelector(`[data-range="${key}"]`);
+        if (input) input.value = state[key];
+      });
+      const shapeGroup = document.querySelector('[data-control="shapePreset"]');
+      if (shapeGroup) {
+        shapeGroup.querySelectorAll("button").forEach(button => {
+          button.classList.toggle("active", button.dataset.value === state.shapePreset);
+        });
+      }
+      updateRangeReadouts();
+    }
+
+    function renderCrystal() {
+      facesLayer.innerHTML = "";
+      edgesLayer.innerHTML = "";
+      sweepsLayer.innerHTML = "";
+      glintsLayer.innerHTML = "";
+      refractLayer.innerHTML = "";
+      clipPath.innerHTML = "";
+      svgDefs.querySelectorAll(".facet-gradient").forEach(node => node.remove());
+
+      applyTheme();
+      applyCrystalTransform();
+      facets = state.imageMode ? buildImageFacetData() : subdivideFacets(buildFacetData());
+      glints = [];
+      refractions = [];
+      sweeps = [
+        { direction: -19, phase: 0, duration: 3.2, offset: -420, element: null },
+        { direction: 22, phase: 1.9, duration: 4.4, offset: -760, element: null }
+      ];
+
+      facets.forEach((facet, index) => {
+        const facetFill = state.imageMode ? facet.fill : createFacetGradient(facet, index);
+        const polygon = addSvgElement(facesLayer, "polygon", {
+          class: "facet",
+          points: pointsToString(facet.points),
+          fill: facetFill,
+          stroke: "none"
+        });
+        facet.element = polygon;
+        addSvgElement(clipPath, "polygon", { points: pointsToString(facet.points) });
+      });
+
+      sweeps.forEach((sweep, index) => {
+        sweep.element = null;
+      });
+
+      updateVisibility();
+      updateStatus();
+    }
+
+    function updateVisibility() {
+      edgesLayer.style.opacity = "0";
+      glintsLayer.style.opacity = "0";
+      sweepsLayer.style.opacity = state.showSweeps ? "1" : "0";
+    }
+
+    function updateStatus() {
+      const labels = {
+        complexity: { simple: "简单", medium: "中等", complex: "复杂" },
+        speed: { slow: "慢速", medium: "中速", fast: "快速" },
+        sweepWidth: { narrow: "窄反光", medium: "中等反光", wide: "宽反光" },
+        theme: { campaign: "活动主视觉色", ice: "冰晶冷光色", deepsea: "深海水晶色", stage: "高对比舞台色" }
+      };
+      statusText.textContent = `${labels.complexity[state.complexity]} / ${labels.speed[state.speed]} / ${labels.sweepWidth[state.sweepWidth]} / ${labels.theme[state.theme]}`;
+    }
+
+    function pulseCurve(x) {
+      return Math.pow(Math.max(0, Math.sin(x)), 2.4);
+    }
+
+    function animate(now) {
+      const t = now / 1000;
+      const speed = speedMap[state.speed];
+      const reflectionSpeed = speed * state.reflectionSpeed;
+      const sweepWidth = sweepWidthMap[state.sweepWidth];
+
+      sweeps.forEach((sweep, index) => {
+        const cycle = (t * reflectionSpeed + sweep.phase) % sweep.duration;
+        const progress = cycle / sweep.duration;
+        const x = -520 + progress * 2380;
+        if (sweep.element) {
+          sweep.element.setAttribute("width", sweepWidth);
+          sweep.element.setAttribute("x", x + sweep.offset * (index * 0.16));
+          sweep.element.setAttribute("opacity", state.showSweeps ? (index === 0 ? 0.82 : 0.38) : 0);
+        }
+      });
+
+      facets.forEach(facet => {
+        const breath = Math.sin((t * reflectionSpeed + facet.delay) / facet.period * Math.PI * 2 + facet.phase) * 0.5 + 0.5;
+        let sweepGain = 0;
+        sweeps.forEach(sweep => {
+          const cycle = (t * reflectionSpeed + sweep.phase) % sweep.duration;
+          const progress = cycle / sweep.duration;
+          const sx = -520 + progress * 2380;
+          const distance = Math.abs((facet.center.x + facet.center.y * 0.35) - sx);
+          sweepGain += Math.pow(Math.max(0, 1 - distance / (sweepWidth * 1.45)), 1.55);
+        });
+        const colorBoost = facet.type === "dark" ? 0.38 : facet.type === "blue" ? 0.72 : 1;
+        const breathBoost = facet.amplitude * breath * state.facetContrast;
+        const reflectionBoost = state.showSweeps ? sweepGain * 0.38 * colorBoost * state.reflectionPower : 0;
+        const brightness = state.facetBrightness + breathBoost + reflectionBoost;
+        const opacity = facet.type === "dark" ? 0.97 + breath * 0.03 : 0.94 + breath * 0.06;
+        facet.element.style.filter = `brightness(${brightness.toFixed(3)}) saturate(${(1 + sweepGain * 0.24 * state.reflectionPower).toFixed(3)})`;
+        facet.element.setAttribute("opacity", opacity.toFixed(3));
+      });
+
+      animationId = requestAnimationFrame(animate);
+    }
+
+    function bindSegmentedControls() {
+      document.querySelectorAll("[data-control]").forEach(group => {
+        group.addEventListener("click", event => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          const key = group.dataset.control;
+          const value = button.dataset.value;
+          if (value === "true" || value === "false") {
+            state[key] = value === "true";
+          } else {
+            state[key] = value;
+          }
+          group.querySelectorAll("button").forEach(item => item.classList.toggle("active", item === button));
+          if (key === "complexity" || key === "sweepWidth" || key === "shapePreset") renderCrystal();
+          updateVisibility();
+          updateStatus();
+        });
+      });
+
+      document.querySelectorAll("[data-range]").forEach(input => {
+        input.addEventListener("input", event => {
+          const key = event.target.dataset.range;
+          state[key] = Number(event.target.value);
+          updateRangeReadouts();
+          if ([
+            "facetContrast",
+            "crystalWidth",
+            "crystalHeight",
+            "crystalSharpness",
+            "crystalVolume",
+            "fragmentSpread",
+            "freeformAmount",
+            "facetScatter",
+            "facetSplit",
+            "crystalBend"
+          ].includes(key)) {
+            renderCrystal();
+          } else if (["crystalScale", "crystalX", "crystalY"].includes(key)) {
+            applyCrystalTransform();
+          } else if (key === "bgDepth") {
+            applyTheme();
+          }
+          updateVisibility();
+        });
+      });
+
+      document.querySelectorAll("[data-color]").forEach(input => {
+        input.addEventListener("input", event => {
+          const key = event.target.dataset.color;
+          state.colors[key] = event.target.value;
+          renderCrystal();
+        });
+      });
+
+      document.getElementById("themeSelect").addEventListener("change", event => {
+        state.theme = event.target.value;
+        state.colors = colorsFromTheme(state.theme);
+        syncColorInputs();
+        renderCrystal();
+      });
+
+      document.getElementById("randomizeBtn").addEventListener("click", () => {
+        state.seed = Math.floor(Math.random() * 10000000);
+        renderCrystal();
+      });
+
+      document.getElementById("randomShapeBtn").addEventListener("click", () => {
+        const rand = mulberry32(Math.floor(Math.random() * 10000000));
+        state.seed = Math.floor(rand() * 10000000);
+        state.shapePreset = ["original", "sharp", "wide", "solid"][Math.floor(rand() * 4)];
+        state.crystalWidth = 0.84 + rand() * 0.36;
+        state.crystalHeight = 0.82 + rand() * 0.48;
+        state.crystalSharpness = 0.65 + rand() * 1.05;
+        state.crystalVolume = 0.62 + rand() * 1.1;
+        state.fragmentSpread = 0.62 + rand() * 1.12;
+        state.freeformAmount = 0.42 + rand() * 0.92;
+        state.facetScatter = 0.25 + rand() * 0.88;
+        state.facetSplit = 0.42 + rand() * 0.55;
+        state.crystalBend = -0.78 + rand() * 1.56;
+        state.crystalScale = 0.68 + rand() * 0.12;
+        state.crystalX = -6 + rand() * 28;
+        state.crystalY = -18 + rand() * 32;
+        syncShapeControls();
+        renderCrystal();
+      });
+
+      document.getElementById("clearImageBtn").addEventListener("click", () => {
+        state.imageMode = false;
+        state.imageDataUrl = "";
+        patternImage.setAttribute("href", "");
+        dropHint.innerHTML = "<strong>拖入图片</strong><span>把任意静态图片拖到这里，生成切面反光动态效果</span>";
+        renderCrystal();
+      });
+
+      document.getElementById("resetColorsBtn").addEventListener("click", () => {
+        state.theme = "campaign";
+        document.getElementById("themeSelect").value = state.theme;
+        state.colors = { ...colorSlots };
+        syncColorInputs();
+        renderCrystal();
+      });
+
+      document.getElementById("pngBtn").addEventListener("click", exportPng);
+      document.getElementById("svgBtn").addEventListener("click", exportSvg);
+      document.getElementById("webmBtn").addEventListener("click", exportWebm);
+      updateRangeReadouts();
+      syncColorInputs();
+      bindImageDrop();
+    }
+
+    function downloadBlob(blob, filename) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      requestAnimationFrame(() => {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+      });
+    }
+
+    function serializeSvg() {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      clone.querySelectorAll("*").forEach(node => {
+        const computed = window.getComputedStyle(node);
+        if (node.classList.contains("facet")) node.setAttribute("style", node.getAttribute("style") || "");
+        if (node.classList.contains("edge")) node.setAttribute("opacity", state.showEdges ? "1" : "0");
+      });
+      const style = document.querySelector("style").textContent;
+      const styleNode = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleNode.textContent = style;
+      clone.insertBefore(styleNode, clone.firstChild);
+      return new XMLSerializer().serializeToString(clone);
+    }
+
+    function svgToCanvas(callback) {
+      const data = serializeSvg();
+      const image = new Image();
+      const url = URL.createObjectURL(new Blob([data], { type: "image/svg+xml;charset=utf-8" }));
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1600;
+        canvas.height = 900;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = state.colors.bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        callback(canvas);
+      };
+      image.src = url;
+    }
+
+    function exportPng() {
+      svgToCanvas(canvas => {
+        canvas.toBlob(blob => downloadBlob(blob, "crystal-facet-generator.png"), "image/png");
+      });
+    }
+
+    function exportSvg() {
+      downloadBlob(new Blob([serializeSvg()], { type: "image/svg+xml;charset=utf-8" }), "crystal-facet-generator.svg");
+    }
+
+    function exportWebm() {
+      const button = document.getElementById("webmBtn");
+      if (!window.MediaRecorder) {
+        button.textContent = "当前浏览器不支持 WebM";
+        setTimeout(() => button.textContent = "导出 WebM 动画", 1800);
+        return;
+      }
+      button.textContent = "录制中...";
+      const canvas = document.createElement("canvas");
+      canvas.width = 1600;
+      canvas.height = 900;
+      const ctx = canvas.getContext("2d");
+      const stream = canvas.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const chunks = [];
+      recorder.ondataavailable = event => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        downloadBlob(new Blob(chunks, { type: "video/webm" }), "crystal-facet-generator.webm");
+        button.textContent = "导出 WebM 动画";
+      };
+      recorder.start();
+      const start = performance.now();
+      const draw = () => {
+        const data = serializeSvg();
+        const image = new Image();
+        const url = URL.createObjectURL(new Blob([data], { type: "image/svg+xml;charset=utf-8" }));
+        image.onload = () => {
+          ctx.fillStyle = state.colors.bg;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          if (performance.now() - start < 5200) {
+            setTimeout(draw, 33);
+          } else {
+            recorder.stop();
+          }
+        };
+        image.src = url;
+      };
+      draw();
+    }
+
+    bindSegmentedControls();
+    renderCrystal();
+    animationId = requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
